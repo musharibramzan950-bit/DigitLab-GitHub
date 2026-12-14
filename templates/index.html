@@ -1,0 +1,178 @@
+{% from "icons.html" import icon %}
+{% set accuracy = "%.1f"|format(metrics.accuracy * 100) %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DigitLab · Handwritten digit recognizer</title>
+  <link rel="icon" href="/static/mark.svg" type="image/svg+xml">
+  <link rel="preload" href="/static/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/static/style.css">
+  <script>try { if (localStorage.getItem("theme") === "dark") document.documentElement.dataset.theme = "dark" } catch {}</script>
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap bar-content">
+      <a class="brand" href="#playground"><img src="/static/mark.svg" width="36" height="36" alt="">DigitLab</a>
+      <nav aria-label="Main">
+        <a href="#playground" aria-current="page">{{ icon('pad',18) }}Playground</a>
+        <a href="#insights">{{ icon('chart',18) }}Model insights</a>
+      </nav>
+      <div class="tools">
+        <span id="status" role="status">Model ready</span>
+        <button class="icon-button" id="theme" aria-label="Toggle dark mode" title="Toggle dark mode">{{ icon('moon') }}{{ icon('sun') }}</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section id="playground" aria-labelledby="main-title">
+      <div class="intro">
+        <div>
+          <h1 id="main-title">Digit recognizer</h1>
+          <p>Draw a single digit from 0 to 9 to see a real-time prediction.</p>
+        </div>
+        <button class="outline" id="help">{{ icon('help',18) }}How it works</button>
+      </div>
+
+      <div class="workspace">
+        <section class="card drawing">
+          <div class="card-head">
+            <h2>{{ icon('pen',21) }}Drawing pad</h2>
+            <div class="actions">
+              <button id="undo" title="Undo last stroke (Ctrl+Z)">{{ icon('undo',17) }}Undo</button>
+              <button id="clear" title="Clear drawing (Delete)">{{ icon('trash',17) }}Clear</button>
+            </div>
+          </div>
+          <div class="paper">
+            <i></i><i></i><i></i><i></i>
+            <canvas id="pad" aria-label="Draw a single digit, or choose a sample below."></canvas>
+            <span id="hint">Draw here to replace the sample</span>
+          </div>
+          <div class="samples">
+            <h3>Try a sample</h3>
+            <div id="examples" role="group" aria-label="Sample digits">
+              {% for digit in range(10) %}
+              <button aria-label="Try digit {{ digit }}" aria-pressed="false"><canvas width="88" height="88" aria-hidden="true"></canvas></button>
+              {% endfor %}
+            </div>
+          </div>
+        </section>
+
+        <section class="card prediction">
+          <div class="card-head">
+            <h2>{{ icon('sparkles',22) }}Prediction</h2>
+            <button id="view-input" disabled>{{ icon('grid',16) }}View input</button>
+          </div>
+          <div class="result" aria-live="polite" aria-atomic="true">
+            <canvas id="wave" aria-hidden="true"></canvas>
+            <span class="sr-only">Predicted digit</span>
+            <strong id="answer">–</strong>
+            <div class="confidence">
+              <span>Confidence</span>
+              <strong id="score">–</strong>
+            </div>
+          </div>
+          <div id="message" role="status" hidden></div>
+          <div class="distribution">
+            <h3>Class probabilities</h3>
+            <ol start="0" id="bars">
+              {% for digit in range(10) %}
+              <li>
+                <span>{{ digit }}</span>
+                <div class="track"><div></div></div>
+                <span class="amount">–</span>
+              </li>
+              {% endfor %}
+            </ol>
+          </div>
+        </section>
+      </div>
+      <div class="foot">
+        <span>{{ icon('shield',16) }}Drawings stay on your device</span>
+        <a href="#insights">{{ icon('chip',16) }}SVM classifier <b>·</b> {{ accuracy }}% test accuracy {{ icon('arrow',16) }}</a>
+      </div>
+    </section>
+
+    <section id="insights" aria-labelledby="insight-title" hidden>
+      <div class="intro">
+        <div><h1 id="insight-title">Model insights</h1>
+          <p>These results come from {{ metrics.testing }} images held out of training.</p></div>
+        <a class="outline" href="#playground">{{ icon('pen',17) }}Back to drawing</a>
+      </div>
+      <div class="insight-grid">
+        <section class="card evaluation">
+          <h2>{{ icon('grid') }}Confusion matrix</h2>
+          <p>Each row shows the true digit. Each column shows the model’s prediction.</p>
+          <div class="matrix">
+            <table>
+              <caption>Predicted digit</caption>
+              <thead><tr><th scope="col" aria-label="True digit"></th>
+                {% for i in range(10) %}<th scope="col">{{ i }}</th>{% endfor %}
+              </tr></thead>
+              <tbody>
+                {% for row in metrics.matrix %}
+                {% set actual = loop.index0 %}
+                <tr><th scope="row">{{ actual }}</th>
+                {% for value in row %}
+                  <td class="{{ 'hit' if loop.index0 == actual else 'miss' if value else '' }}"
+                      title="True {{ actual }}, predicted {{ loop.index0 }} · {{ value }} images">{{ value }}</td>
+                {% endfor %}
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+          <div class="legend"><span>Correct</span><span>Incorrect</span></div>
+        </section>
+        <div class="specs">
+          <section class="card">
+            <h2>{{ icon('chart') }}Test accuracy</h2>
+            <strong>{{ accuracy }}%</strong>
+            <p>The model identified {{ metrics.correct }} of {{ metrics.testing }} test images correctly. Your handwriting may differ from these examples.</p>
+          </section>
+          <section class="card">
+            <h2>{{ icon('chip') }}Model details</h2>
+            <dl>
+              <div><dt>Classifier</dt><dd>Support vector machine</dd></div>
+              <div><dt>Kernel</dt><dd>Radial basis function</dd></div>
+              <div><dt>Dataset</dt><dd>Scikit-learn Digits</dd></div>
+              <div><dt>Training images</dt><dd>{{ "{:,}".format(metrics.training) }}</dd></div>
+              <div><dt>Test images</dt><dd>{{ metrics.testing }}</dd></div>
+              <div><dt>Input</dt><dd>8 × 8 grayscale pixels</dd></div>
+            </dl>
+          </section>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="guide" aria-labelledby="guide-title">
+    <div class="card-head">
+      <h2 id="guide-title">How it works</h2>
+      <button class="icon-button close" aria-label="Close">{{ icon('close') }}</button>
+    </div>
+    <ol class="steps">
+      <li><h3>Write one digit</h3><p>Use your mouse, pen or finger. Your first stroke replaces the sample. You can lift the pen and add more strokes.</p></li>
+      <li><h3>See what the model sees</h3><p>DigitLab centers your strokes and turns them into an 8 × 8 image. Choose <strong>View input</strong> to inspect the pixels.</p></li>
+      <li><h3>Compare the scores</h3><p>The classifier estimates a probability for each digit and picks the highest. Even a scribble can get a high score, so try a clearer shape if it guesses wrong.</p></li>
+    </ol>
+    <a href="#insights" class="detail-link">Explore model insights {{ icon('arrow',17) }}</a>
+  </dialog>
+  <dialog id="pixels" aria-labelledby="pixels-title">
+    <div class="card-head">
+      <h2 id="pixels-title">Model input</h2>
+      <button class="icon-button close" aria-label="Close">{{ icon('close') }}</button>
+    </div>
+    <div class="preview">
+      <figure><canvas id="original" width="320" height="320"></canvas><figcaption>Your drawing</figcaption></figure>
+      {{ icon('arrow',24) }}
+      <figure><div id="pixel-grid" role="img" aria-label="Digit as an 8 by 8 image"></div><figcaption>8 × 8 pixels</figcaption></figure>
+    </div>
+    <p>Each of the 64 squares represents one input to the model. Darker squares contain more ink.</p>
+  </dialog>
+  <script id="sample-data" type="application/json">{{ samples|tojson }}</script>
+</body>
+</html>
